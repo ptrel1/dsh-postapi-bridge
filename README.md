@@ -10,6 +10,34 @@
 > 无需再打源码补丁。**改动细节见下方「🔐 公网账号系统」章节的现状标注。**
 > 阅读时以带 ✅/⚠️ 标注的现状说明为准。
 
+> ⚠️ **DSH 0.3.0 适配说明（20261215，v1.18.0）**：0.3.0 的 `webserver` 路由默认
+> `auth: 'required'`（需原生登录 cookie），插件路由必须显式 `auth: 'anonymous'`
+> 才能让未持原生 cookie 的浏览器打开 `/login`；同时 0.3.0 已无 fork 版
+> `requireSession`/`sessionAuth` 扩展点，插件改由 `webserver/request` 前置中间件
+> 自行校验 postapi 会话并做滑动续期。详见「版本记录 v1.18.0」。
+
+---
+
+## 版本记录 v1.18.0（DSH 0.3.0 会话/登录体验：可达 · 续期 · 门禁 · 彻底退出 · 到期可见）
+
+- **登录页可达（0.3.0 兼容）**：0.3.0 的 webserver 路由默认 `auth: 'required'`；
+  插件路由（`/login`、`/login/stepup`、`/logout`、`/admin/*`、`apiPrefix`）未声明
+  `auth` 时会被 DSH 原生 cookie 挡住（实测无原生 cookie `GET /login` → 401）。
+  现显式 `auth: 'anonymous'`（仍经 trusted-host 检查）：新设备 / 清 cookie /
+  原生 cookie 过期后，账号密码登录入口重新可用。
+- **滑动续期（真）**：`webserver/request` 中间件在会话剩余 < 50% 时 `touch` 并重发
+  `Set-Cookie`；此前只 touch 服务端 expiresAt、浏览器 cookie 固定 24h → 无论多活跃
+  都每天固定被踢。
+- **0.3.0 API 门禁**：中间件对非回环 `/api/*`（`/api/dsh/v1/*` 机器通道除外）要求
+  有效 postapi 会话，否则 401 + `x-postapi-reason`（expired/disabled）；前端 401 一律跳
+  `/login?reason=…`。修复 0.3.0 无 `sessionAuth` 导致「会话过期/禁用不约束 API」。
+- **退出彻底**：`/logout` 同时清 postapi、stepup、DSH 原生 `dsh-auth-*` cookie。
+- **可归因**：tapIndex / 前端跳转带 `?reason=expired`；登录页展示原因提示与
+  「自动保持登录」说明。
+- **到期可见**：账号 tab 的登录会话显示「剩余 X 小时」。
+- **launch token 缓存** 60s → 5s（重启后马上登录不再用旧 token）。
+- 版本 1.17.3 → 1.18.0；`AUDIT_VERSION` 同步 1.18.0。
+
 ---
 
 ## 📦 npm 发布状态
