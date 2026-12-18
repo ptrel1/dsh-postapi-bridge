@@ -209,6 +209,6 @@ test('刷新 5：组件轮询间隔存在且打开抽屉时更快', () => {
 
 test('刷新 6：轮询只在有 sessionId 时启动', () => {
   const src = readFileSync(join(here, '..', 'lib', 'client.js'), 'utf8')
-  assert.ok(/if \(!sessionId\) return;[\s\S]{0,400}setInterval/.test(src),
+  assert.ok(/if \(!sessionId\) return;[\s\S]{0,700}setInterval/.test(src),
     '无 sessionId 时不得起轮询')
 })

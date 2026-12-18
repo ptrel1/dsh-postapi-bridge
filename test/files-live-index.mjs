@@ -86,13 +86,13 @@ const server = http.createServer((req, res) => {
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const port = server.address().port
-const COOKIE = SID + '.' + createHmac('sha256', SECRET).update(SID).digest('hex')
+const cookieFor = (sid) => sid + '.' + createHmac('sha256', SECRET).update(sid).digest('hex')
 
-function getFiles () {
+function getFiles (sid = SID, cookie = cookieFor(sid)) {
   return new Promise((resolve, reject) => {
     const q = http.request({
-      host: '127.0.0.1', port, path: '/api/dsh/v1/files?sessionId=' + SID, method: 'GET',
-      headers: { 'user-agent': 'node-test', cookie: 'dsh_postapi_session=' + COOKIE },
+      host: '127.0.0.1', port, path: '/api/dsh/v1/files?sessionId=' + encodeURIComponent(sid), method: 'GET',
+      headers: { 'user-agent': 'node-test', cookie: 'dsh_postapi_session=' + cookie },
     }, (r) => {
       const cs = []
       r.on('data', (c) => cs.push(c))
@@ -144,4 +144,50 @@ test('session/event 事件驱动：索引更新后不再读日志也能返回新
   assert.equal(calls.readEvents.length, before, '事件驱动更新后不应再调用 readEvents')
 })
 
+
+test('session/event 可在 sessions.get 查不到时建立索引（避免回落全量克隆）', async () => {
+  const sid = 'sess-event-' + Date.now()
+  const file = join(CWD, 'event.txt')
+  writeFileSync(file, 'event')
+  new SessionsStore().create(sid, 'alice', 'user', 3600_000, { ipPrefix: '127.0', uaClass: 'other', uaHash: 'x' })
+  const evs = [presented(0, file, 1), { seq: 1, type: 'turn/end', time: 1001, data: { turn: 1 } }]
+  const ses = {
+    id: sid, seq: 2, header: { id: sid, cwd: CWD },
+    async readEvents (from = 0, to = this.seq) { return Object.freeze(evs.slice(from, to)) },
+  }
+  // sessionsService.get 对该 id 返回 undefined；仅靠 session/event 建立缓存条目
+  for (const fn of listeners.get('session/event') || []) fn(ses, evs[1])
+  const before = calls.listEvents
+  const r = await getFiles(sid)
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.json.files.map((f) => f.name), ['event.txt'])
+  assert.equal(calls.listEvents, before, '不得回落到 listEvents 全量快照')
+})
+
+test('冷会话走 _corpus.projectMany clone-free 投影，不调用 listEvents/readEvent', async () => {
+  const sid = 'sess-cold-' + Date.now()
+  const file = join(CWD, 'cold.txt')
+  writeFileSync(file, 'cold')
+  new SessionsStore().create(sid, 'alice', 'user', 3600_000, { ipPrefix: '127.0', uaClass: 'other', uaHash: 'x' })
+  let projections = 0
+  squery._corpus = {
+    async projectMany (ids, project) {
+      projections++
+      assert.equal(ids.length, 1)
+      const source = {
+        header: { id: ids[0], cwd: CWD },
+        events: [presented(0, file, 1), { seq: 1, type: 'turn/end', time: 1001, data: { turn: 1 } }],
+      }
+      return [{ sessionId: ids[0], status: 'fulfilled', value: project(source) }]
+    },
+  }
+  const beforeList = calls.listEvents
+  const beforeEvent = calls.readEvent
+  const r = await getFiles(sid)
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.json.files.map((f) => f.name), ['cold.txt'])
+  assert.equal(projections, 1)
+  assert.equal(calls.listEvents, beforeList, '不得调用 listEvents')
+  assert.equal(calls.readEvent, beforeEvent, '不得调用 readEvent')
+})
 test('teardown', async () => { await new Promise((resolve) => server.close(resolve)) })

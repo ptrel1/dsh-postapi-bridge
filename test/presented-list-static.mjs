@@ -72,7 +72,7 @@ test('②b 返回字段：ticketUrl 仍是固定端点；v1.5.0 另加 downloadU
 // ── ③ 跳过逻辑 ──
 test('③ 单条不合格只跳过，不整批失败', () => {
   const at = lineNo(indexLines, (l) => l.includes('const handlePresentedList'))
-  const body = indexLines.slice(at - 1, at + 150).join('\n')
+  const body = blockOf(indexLines, (l) => l.includes('const handlePresentedList'))
   assert.ok(/bump\('path-' \+ safe\.reason\)/.test(body), '路径不合格 → 跳过并计数')
   assert.ok(/bump\('too-large'\)/.test(body), '超限 → 跳过并计数')
   assert.ok(/continue/.test(body), '必须 continue 而非 return')
@@ -81,7 +81,7 @@ test('③ 单条不合格只跳过，不整批失败', () => {
 
 test('③b 路径安全复用 resolveSafeFilePath（realpath 口径与下载一致）', () => {
   const at = lineNo(indexLines, (l) => l.includes('const handlePresentedList'))
-  const body = indexLines.slice(at - 1, at + 150).join('\n')
+  const body = blockOf(indexLines, (l) => l.includes('const handlePresentedList'))
   assert.ok(/resolveSafeFilePath\(cand\.path, headCwd\)/.test(body))
   assert.ok(!/startsWith\(/.test(body), '归属判断不得用 startsWith')
 })
