@@ -18,6 +18,19 @@
 
 ---
 
+## 版本记录 v1.18.8（修：DSH 0.3.0 下已有会话发消息报 SessionAlreadyExistsError）
+
+- **现象**：从会话列表点开一个已有会话（冷会话）再发消息，服务端报
+  `chat/stream ERROR: session "session-xxx" already exists`（`SessionAlreadyExistsError`），
+  用户侧表现为「新建会话 / 发消息不可用」。
+- **根因**：`/chat/stream` 建会话前调用 `sessionController.inspect()` 判「是否已存在」——
+  但 **DSH 0.3.0 已移除该 API**（同文件 history 处 20261216 已注明 `sc.inspect is not a function`）。
+  于是 `alreadyExists` 恒为 false → 冷会话走 `ctx.agents.create({ sessionId })` → 抛 already exists。
+- **修法**（官方 upgrade-guide v0.2.1-rc.2 session-store-writes §5）：
+  `agents.create` 失败且报错含 already exists 时，改用 `ctx.agents.resume({ resumeSessionId })` 重试；
+  其它错误照常抛出。
+- 版本 1.18.7 → 1.18.8；AUDIT_VERSION 同步 1.18.8。
+
 ## 版本记录 v1.18.7（修：右侧栏「远程连接（dsx）」/「账号」tab 内容超高无法滚动）
 
 - **现象**：右侧栏 DSX 连接 tab 列表较长时底部内容被裁掉，滚轮/滚动条都滚不动（账号 tab 同理）。
