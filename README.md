@@ -18,6 +18,22 @@
 
 ---
 
+## 版本记录 v1.18.9（修：DSH 0.3.0 下新建/发消息后无信息流 —— agent 缺模型选择）
+
+- **现象**：App 在已有会话里发消息后只显示「深度求索中」，没有正文/思考流；
+  新建会话发消息同样没有回复（`turn/end` 直接 error）。
+- **根因**：`applyDefaultModelSelection` 调 `sessionController.agents.selectForNextRequest()`，
+  但 **DSH 0.3.0 没有这个方法** ⇒ 接口返回 false 只打警告 ⇒ 新建 agent 的 `AgentModel` 没有 selection，
+  首轮 preStep 抛 `agent "<id>" has no provider/model: set AgentOptions.provider and AgentOptions.model
+  or record a model selection` ⇒ `turn/end` reason.kind=error。
+- **修法**（官方 `headless/lib/index.js:301` 的 0.3.0 写法）：
+  · `applyDefaultModelSelection` 优先 `agent.model.select(sel)`（保留 `selectForNextRequest` 作旧版回退）；
+  · `agents.create` / `agents.resume` 带 `agentOptions`（`agentDefaultModel.currentSelection()` 的
+    `{provider, model, reasoningEffort?}`），`/chat/stream` 与 `/task` 都覆盖。
+- 版本 1.18.8 → 1.18.9；AUDIT_VERSION 同步 1.18.9。
+
+---
+
 ## 版本记录 v1.18.8（修：DSH 0.3.0 下已有会话发消息报 SessionAlreadyExistsError）
 
 - **现象**：从会话列表点开一个已有会话（冷会话）再发消息，服务端报
